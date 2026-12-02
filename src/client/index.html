@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Terry's Game</title>
+    <style>
+      :root {
+        --bg: #080b0e;
+        --panel: #0e1318;
+        --border: #1e2833;
+        --text: #d6e0ea;
+        --muted: #7c8b99;
+        --warn: #eab308;
+        --danger: #f87171;
+        --font-mono: "JetBrains Mono", "Fira Code", "DejaVu Sans Mono", "Cascadia Mono",
+          "SFMono-Regular", Menlo, Consolas, monospace;
+      }
+
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+
+      html,
+      body {
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: var(--bg);
+        color: var(--text);
+        font-family: var(--font-mono);
+        user-select: none;
+      }
+
+      #app {
+        display: flex;
+        flex-direction: column;
+        width: 100%;
+        height: 100%;
+      }
+
+      #stage {
+        position: relative;
+        flex: 1;
+        min-height: 0;
+        overflow: hidden;
+        background: var(--bg);
+      }
+
+      #grid {
+        display: block;
+        width: 100%;
+        height: 100%;
+        cursor: crosshair;
+      }
+
+      #hud {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+        height: 36px;
+        padding: 0 14px;
+        background: var(--panel);
+        border-top: 1px solid var(--border);
+        font-size: 13px;
+        white-space: nowrap;
+        overflow: hidden;
+      }
+
+      #hud-left,
+      #hud-right {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-width: 0;
+      }
+
+      #hud-center {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        color: var(--muted);
+        text-align: center;
+      }
+
+      .player-badge {
+        font-weight: 600;
+      }
+
+      .coords {
+        color: var(--muted);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .terrain-label {
+        color: var(--text);
+      }
+
+      .hint-key {
+        color: var(--muted);
+        font-size: 12px;
+      }
+
+      #wish-bar {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 36px;
+        display: none;
+        align-items: center;
+        gap: 8px;
+        padding: 0 14px;
+        background: rgba(11, 16, 22, 0.96);
+        border-top: 1px solid #334558;
+        z-index: 20;
+      }
+
+      #wish-bar.open {
+        display: flex;
+      }
+
+      #wish-prefix {
+        color: #93c5fd;
+        font-weight: 700;
+        font-size: 14px;
+      }
+
+      #wish-input {
+        flex: 1;
+        min-width: 0;
+        background: transparent;
+        border: none;
+        outline: none;
+        color: #f8fafc;
+        font-family: var(--font-mono);
+        font-size: 13px;
+      }
+
+      #wish-input::placeholder {
+        color: #556575;
+      }
+
+      #wish-quota {
+        font-size: 12px;
+        white-space: nowrap;
+        display: none;
+      }
+
+      #wish-quota.warning {
+        display: inline;
+        color: var(--warn);
+      }
+
+      #wish-quota.exhausted {
+        display: inline;
+        color: var(--danger);
+      }
+
+      #help-modal {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        min-width: 320px;
+        max-width: 440px;
+        padding: 16px 20px;
+        background: rgba(12, 17, 23, 0.95);
+        border: 1px solid #2b3a4a;
+        border-radius: 6px;
+        box-shadow: 0 18px 48px rgba(0, 0, 0, 0.65);
+        display: none;
+        z-index: 30;
+      }
+
+      #help-modal.open {
+        display: block;
+      }
+
+      #help-modal h2 {
+        font-size: 14px;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        color: #f1f5f9;
+        margin-bottom: 12px;
+        padding-bottom: 8px;
+        border-bottom: 1px solid var(--border);
+      }
+
+      #help-list {
+        list-style: none;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        font-size: 13px;
+      }
+
+      #help-list li {
+        display: flex;
+        justify-content: space-between;
+        gap: 18px;
+      }
+
+      .cmd-key {
+        color: #93c5fd;
+        font-weight: 600;
+      }
+
+      .cmd-label {
+        color: var(--text);
+        text-align: right;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <div id="stage">
+        <canvas id="grid"></canvas>
+
+        <div id="help-modal" role="dialog" aria-label="Commands">
+          <h2>Commands</h2>
+          <ul id="help-list"></ul>
+        </div>
+
+        <div id="wish-bar">
+          <span id="wish-prefix">/</span>
+          <input
+            id="wish-input"
+            type="text"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="Whisper a wish into the world..."
+          />
+          <span id="wish-quota"></span>
+        </div>
+      </div>
+
+      <footer id="hud">
+        <div id="hud-left">
+          <span id="hud-player" class="player-badge"></span>
+          <span id="hud-terrain" class="terrain-label"></span>
+        </div>
+        <div id="hud-center"></div>
+        <div id="hud-right">
+          <span id="hud-extra" class="hint-key"></span>
+          <span id="hud-coords" class="coords"></span>
+          <span class="hint-key">? help · / wish</span>
+        </div>
+      </footer>
+    </div>
+
+    <script type="module" src="/client/main.js"></script>
+  </body>
+</html>

@@ -1,0 +1,21 @@
+{
+  "name": "tgame",
+  "version": "0.1.0",
+  "description": "Terry's Game — a multiplayer procedural Unicode character-grid MUD/sandbox that evolves live via LLM wish whispers.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "start": "node src/core/supervisor.ts",
+    "server": "node src/core/server.ts",
+    "worker": "node src/core/wishWorker.ts",
+    "build": "node scripts/build.ts",
+    "typecheck": "node scripts/typecheck.ts",
+    "test": "node --test tests/*.test.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.8.0"
+  }
+}
