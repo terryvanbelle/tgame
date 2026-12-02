@@ -132,7 +132,7 @@ To keep browser canvas alignment crisp and preserve future Telnet compatibility,
 - `welcome`: `{ playerId, token, name, color, clientBuildHash }`
 - `frame`: `{ full: boolean, cols, rows, cells: CellPatch[], hud: HudState }`
   - Full frame on initial connect or viewport resize; compact sparse cell patches on subsequent ticks.
-- `hud` fields: `{ x, y, terrainName, biomeName, statusMessage, playerName, playerColor, extraLines?: string[] }`
+- `hud` fields: `{ x, y, terrainName, biomeName, statusMessage, playerName, playerColor, extraLines?: string[], wishQuota?: { level: "ok" | "warning" | "exhausted", hint?: string } }`
 
 **Client → Server**
 - `hello`: `{ token?: string, cols: number, rows: number }`
@@ -207,7 +207,7 @@ On first world creation, the server deterministically searches outward from `(0,
 - **Bump-to-Interact:** Moving into an entity or special tile invokes `onBump(actor, target, world)` automatically (e.g., future doors, NPCs, boats). On Day 0, bumping an impassable tile shows a subtle one-line status hint in the HUD (e.g., *"Deep water blocks your way."*).
 - **Context Action:** `Space` or `e` invokes `onInteract(actor, context, world)`.
 - **Inspect:** Mouse hover in browser displays tile/entity info in the HUD.
-- **Wish Whisper:** Pressing `/` focuses a clean single-line input bar at the bottom of the screen. Pressing `Enter` submits the wish silently and immediately returns focus to the map. `Escape` cancels.
+- **Wish Whisper:** Pressing `/` focuses a clean single-line input bar at the bottom of the screen. If the host is approaching or has hit its 5-hour or weekly LLM token limit, a subtle right-aligned indicator appears inside the bar while it is open (hidden during normal exploration). Pressing `Enter` submits the wish silently and immediately returns focus to the map. `Escape` cancels.
 
 ### Player Identity (v1)
 - No login wall or character creation form in v1.
@@ -293,6 +293,13 @@ When all gates pass:
 4. **Health Watch & Auto-Rollback:** If the new server crashes within 5 seconds of startup, the Supervisor automatically reverts to the last known-good build/commit and restarts it.
 5. **Silent Client Continuity:** During the ~0.5–1.5 second swap window, connected browser clients **hold their last rendered frame** with no popup, banner, or AI message. Once the socket reconnects, the client sends its saved `token` and resumes in place. If `clientBuildHash` changed, the client quietly reloads its assets and reattaches to the same player session.
 
+### 5. Token Usage & Quota Awareness
+Because wishes run an autonomous coding agent against the host's Gemini account, `src/core/usageTracker.ts` tracks rolling LLM consumption without cluttering normal gameplay:
+- **Dual-Source Tracking:**
+  1. **Provider signals (preferred when available):** Captures any quota/rate-limit metadata, remaining-budget status, or `429` reset timestamps returned by the Gemini CLI/API.
+  2. **Local rolling ledger (`data/usage.jsonl`):** Records input/output token counts for every wish run and runtime name-generation call, computing rolling **5-hour** and **7-day (weekly)** totals against configurable soft budgets (warning threshold defaulting to `80%`).
+- **Unobtrusive Surface:** The server includes a lightweight `wishQuota` summary in `HudState`. During normal exploration nothing is shown; only when the player presses `/` to open the wish bar does a compact, right-aligned hint appear if usage is approaching or at a limit (e.g., amber `5h usage ~85%` or red `weekly quota reached — resets in 14h`). Wishes submitted while exhausted remain safely queued until quota resets.
+
 ---
 
 ## 9. Proposed Repository Layout
@@ -311,7 +318,8 @@ tgame/
 │   │   ├── server.ts         # HTTP + WebSocket transport & session lifecycle
 │   │   ├── stateStore.ts     # Atomic JSON persistence & snapshotting
 │   │   ├── wishQueue.ts      # Wish envelope capture & allowlist check
-│   │   └── wishWorker.ts     # Git worktree + Gemini agent + verification loop
+│   │   ├── wishWorker.ts     # Git worktree + Gemini agent + verification loop
+│   │   └── usageTracker.ts   # Rolling 5-hour & weekly LLM token/quota tracker
 │   ├── world/                # Evolvable World Layer (primary target for wishes)
 │   │   ├── coords.ts         # Coordinate abstraction (future E-W wrap hook)
 │   │   ├── terrains.ts       # Terrain definitions, glyphs, colors, moveCost
