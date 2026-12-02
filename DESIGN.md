@@ -211,8 +211,9 @@ On first world creation, the server deterministically searches outward from `(0,
 
 ### Player Identity (v1)
 - No login wall or character creation form in v1.
-- On first connect, the server assigns a starter identity — for the initial player, a default name (**`Alder`**) and warm amber color (**`#f4c542`**) — and issues a persistent reconnect token saved in browser `localStorage`.
-- Subsequent players receive distinct starter names and high-contrast colors from a curated palette.
+- On initial join, the server dynamically assigns a unique starter name and a high-contrast color, issuing a persistent reconnect token saved in browser `localStorage`:
+  - **Name generation:** Generated at runtime via a lightweight Gemini call when LLM credentials are configured (with a short timeout so joining stays snappy); otherwise selected at random from a pre-generated table of evocative names baked into the codebase (avoiding collisions with existing players).
+  - **Color selection:** Picked from a curated high-contrast palette so every player stands out clearly against all terrain backgrounds.
 - Self renders as `@` in the player's color; other players render as `@` in their own colors (with their name shown on hover).
 - Players are **immortal** in v1 (no HP, hunger, or death) and do not block each other's tiles.
 
