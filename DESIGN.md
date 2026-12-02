@@ -8,25 +8,25 @@
 
 ## 1. Vision & Core Pillars
 
-*Terry's Game* is a multiplayer, procedurally generated, top-down character-grid sandbox inspired by the visual charm of **Nethack** and **Dwarf Fortress**, paired with the accessible, low-friction discovery of **Minecraft** — plus a signature twist: **the game evolves live from within itself through one-way LLM "wish whispers."**
+*Terry's Game* is a multiplayer, procedurally generated, top-down character-grid sandbox with the soul of a **classic MUD** — blending the persistent, real-time, shared world and Telnet-friendly minimalism of MUDs with the visual charm of **Nethack** and **Dwarf Fortress**, the accessible discovery of **Minecraft**, and a signature twist: **the game evolves live from within itself through one-way LLM "wish whispers."**
 
 ### Design Pillars
 
-1. **Classic Character-Grid Aesthetic, Modern Richness**
+1. **Classic Character-Grid & MUD Aesthetic**
    - Top-down tile map rendered using monospace Unicode glyphs and full 24-bit RGB foreground/background colors.
-   - Visually evocative while staying lightweight, readable, and terminal-friendly.
+   - Carries the feel of a spatial, real-time MUD — lightweight, text-native, browser-first with a natural path to Telnet, and alive even when you stand still watching the world go by.
 
 2. **Low Cognitive Burden, Discovery by Doing**
    - Avoid Dwarf Fortress's steep menu and keybinding wall.
-   - Simple, universal controls: move, **bump-to-interact**, a single context action, hover/look to inspect, and `/` to wish.
+   - Simple, universal controls: move, **bump-to-interact**, a single context action, hover/look to inspect, `?` for a brief command list, and `/` to wish.
    - Depth emerges organically through exploration and experimentation rather than upfront tutorials.
 
 3. **Sandbox Exploration, No Fixed Goal**
    - Large, continuous, procedurally generated world with diverse terrain and traversal costs.
    - No win condition and no player death to start — players are immortal wanderers.
 
-4. **Multiplayer-First Architecture**
-   - Built from day one for a shared persistent world where multiple players explore and witness world changes together, even when initially played solo.
+4. **Multiplayer-First Persistent Realm (MUD Lineage)**
+   - Built from day one as a shared, always-on world where multiple players inhabit the same living space and witness world changes together, even when initially played solo.
 
 5. **In-World Living Evolution (`/command` Wish Whispers)**
    - Players type `/` followed by a natural-language wish (e.g., `/This game needs boats`) from anywhere in the world.
