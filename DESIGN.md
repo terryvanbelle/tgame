@@ -124,7 +124,9 @@ export interface GridCell {
 ```
 
 ### Monospace Glyph Discipline
-To keep browser canvas alignment crisp and preserve future Telnet compatibility, all world glyphs default to **single-cell-width Unicode characters** (box-drawing, geometric shapes, math/misc symbols, card suits, block shades, ASCII) rather than variable-width color emojis.
+To keep browser canvas alignment crisp and preserve future Telnet compatibility:
+- All world glyphs default to **single-cell-width Unicode characters** (box-drawing, geometric shapes, math/misc symbols, block shades, ASCII) rather than variable-width color emojis.
+- Append the Unicode text-presentation selector (`\uFE0E`) on any glyph prone to OS/browser color-emoji substitution (e.g. `♠`, `♣`, `▲`), load a consistent monospace web font with broad Unicode coverage, and explicitly center every glyph inside its fixed-pixel `<canvas>` cell.
 
 ### Wire Protocol (Transport-Agnostic)
 
@@ -132,7 +134,7 @@ To keep browser canvas alignment crisp and preserve future Telnet compatibility,
 - `welcome`: `{ playerId, token, name, color, clientBuildHash }`
 - `frame`: `{ full: boolean, cols, rows, cells: CellPatch[], hud: HudState }`
   - Full frame on initial connect or viewport resize; compact sparse cell patches on subsequent ticks.
-- `hud` fields: `{ x, y, terrainName, biomeName, statusMessage, playerName, playerColor, extraLines?: string[], wishQuota?: { level: "ok" | "warning" | "exhausted", hint?: string } }`
+- `hud` fields: `{ x, y, terrainName, biomeName, statusMessage, playerName, playerColor, extraLines?: string[], commands?: Array<{ key: string; label: string }>, wishQuota?: { level: "ok" | "warning" | "exhausted", hint?: string } }`
 
 **Client → Server**
 - `hello`: `{ token?: string, cols: number, rows: number }`
@@ -207,6 +209,7 @@ On first world creation, the server deterministically searches outward from `(0,
 - **Bump-to-Interact:** Moving into an entity or special tile invokes `onBump(actor, target, world)` automatically (e.g., future doors, NPCs, boats). On Day 0, bumping an impassable tile shows a subtle one-line status hint in the HUD (e.g., *"Deep water blocks your way."*).
 - **Context Action:** `Space` or `e` invokes `onInteract(actor, context, world)`.
 - **Inspect:** Mouse hover in browser displays tile/entity info in the HUD.
+- **Help (`?`):** Pressing `?` toggles a compact list of available commands/controls, intentionally kept small so cognitive burden stays low.
 - **Wish Whisper:** Pressing `/` focuses a clean single-line input bar at the bottom of the screen. If the host is approaching or has hit its 5-hour or weekly LLM token limit, a subtle right-aligned indicator appears inside the bar while it is open (hidden during normal exploration). Pressing `Enter` submits the wish silently and immediately returns focus to the map. `Escape` cancels.
 
 ### Player Identity (v1)
@@ -250,15 +253,22 @@ All persistent data lives under `data/` (excluded from git commits so code histo
 - **Atomic JSON persistence** (`write tmp → fsync → rename`) in v1 for zero native dependencies, trivial snapshotting for smoke tests, and human/LLM inspectability. (`StateStore` can swap to SQLite later without touching `src/world/`.)
 - **Periodic + graceful-shutdown checkpoints:** Dirty state flushes every 10 seconds and immediately before any hot-swap.
 - **Forward-compatibility rule:** Every new system added by a wish MUST default missing fields on existing entities, chunks, and `world.globals` rather than assuming a fresh world reset.
+- **No Frozen Chunks — Graceful Unsticking:** Unmodified terrain is free to evolve even beneath already-explored areas when later wishes change world generation. Rather than freezing explored chunks, the server checks player positions on boot and performs the smallest possible correction if a player is stranded on an impassable tile (nudging them to the nearest passable tile).
 
 ---
 
 ## 8. The `/command` Wish-Evolution Pipeline
 
+### Evolution Philosophy
+- **Mistakes & Overwrites Are Features:** Later wishes overwriting, contradicting, or revising earlier wishes is an intentional part of the game. Bad ideas will happen and get fixed through future wishes.
+- **Patch Problems Gracefully:** Optimize for fast, clean recovery (auto-unsticking stranded players, smoke tests, crash rollback) rather than over-engineering rigid guarantees that prevent experimentation.
+- **Periodic Refactoring & Cleanup:** Codebase refactoring and dead-code elimination are expected parts of the world's lifecycle and can be invoked periodically as maintenance passes or wishes.
+- **LLM-Driven Discoverability:** Because wishes receive no chat reply, making new features organically discoverable is part of the agent's creative responsibility — using visible in-world cues, universal verbs (`bump-to-interact`, `e`/`Space`, hover-inspect), live player-relative placement (not stale wish-time coordinates), and keeping the `?` command list compact.
+
 ### 1. Capture & Queueing
 When a player submits `/This game needs boats`:
 - The client clears the wish bar with **no reply or confirmation dialog**.
-- The server checks `wishAllowlist` (if configured; permissive by default in v1).
+- The server checks `wishAllowlist` (defaults to localhost-only binding `127.0.0.1` in v1; require an explicit allowlist before exposing `/command` to untrusted players).
 - The server writes a self-contained **Wish Envelope** to `data/wishes/pending/<timestamp>_<id>.json`:
   - `id`, `createdAt`, `playerId`, `playerName`, `wishText`
   - **Viewport Snapshot:** Plain-text Unicode rendering of the player's visible map grid (with player position marked) plus a compact terrain/entity legend.
@@ -270,11 +280,12 @@ Wishes are processed asynchronously from the queue — one at a time (FIFO by de
 The **Wish Worker Daemon** pulls the next pending wish and:
 1. Creates an isolated `git worktree` at `main`.
 2. Copies the latest live `data/` snapshot into a temporary test directory.
-3. Invokes a headless **Gemini coding agent** (using the host's Gemini account / API credentials) with:
-   - The Wish Envelope (text + ASCII viewport + local context).
-   - A concise `AGENT_GUIDE.md` explaining the repo layout, protected core boundaries, monospace glyph conventions, and state forward-compatibility rules.
-   - Direct read/write/run access inside the isolated worktree only.
-4. The agent inspects `src/world/`, implements the feature cleanly, and adds or updates tests.
+3. Invokes a headless **Gemini coding agent** via a pluggable `AgentRunner` interface (`src/core/agentRunner.ts`) supporting:
+   - **Gemini CLI runner** (uses the host's signed-in Google/Gemini account and plan limits),
+   - **Gemini API runner** (direct SDK loop via `GEMINI_API_KEY`), and
+   - **Mock runner** (deterministic zero-token backend for automated tests).
+4. Provides the agent with the Wish Envelope, a concise `AGENT_GUIDE.md` (repo layout, protected core boundaries, monospace glyph conventions, discoverability guidance, and state compatibility rules), and read/write/run access strictly inside the isolated worktree.
+5. Enforces a pre-test **diff guardrail** blocking unexpected edits outside the worktree or unauthorized changes to `src/core/` and `package.json`.
 
 ### 3. Verification Gates (Before Touching Live)
 Before any change can reach connected players, the worker runs a mandatory verification suite (feeding errors back to Gemini for up to 3 repair attempts if anything fails):
@@ -318,7 +329,8 @@ tgame/
 │   │   ├── server.ts         # HTTP + WebSocket transport & session lifecycle
 │   │   ├── stateStore.ts     # Atomic JSON persistence & snapshotting
 │   │   ├── wishQueue.ts      # Wish envelope capture & allowlist check
-│   │   ├── wishWorker.ts     # Git worktree + Gemini agent + verification loop
+│   │   ├── agentRunner.ts    # Pluggable Gemini CLI / API / Mock runner
+│   │   ├── wishWorker.ts     # Git worktree + agent + diff guardrails + tests
 │   │   └── usageTracker.ts   # Rolling 5-hour & weekly LLM token/quota tracker
 │   ├── world/                # Evolvable World Layer (primary target for wishes)
 │   │   ├── coords.ts         # Coordinate abstraction (future E-W wrap hook)
@@ -328,7 +340,8 @@ tgame/
 │   │   ├── interactions.ts   # Movement, bump-to-interact, context actions
 │   │   ├── simulation.ts     # Real-time 20Hz tick orchestrator
 │   │   ├── render.ts         # Server-driven viewport GridCell composer
-│   │   └── hud.ts            # Minimal HUD composer
+│   │   ├── hud.ts            # Minimal HUD & compact '?' command list composer
+│   │   └── features/         # Modular wish-added features (revisable/refactorable)
 │   └── client/               # Thin Browser Frontend
 │       ├── index.html
 │       ├── main.ts           # WebSocket reconnect, input, wish bar
